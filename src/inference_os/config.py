@@ -33,6 +33,7 @@ class BenchmarkConfig:
     chunked_prefill: Optional[int] = None
     enable_chunked_prefill: bool = False
     concurrency: int = 1
+    record_chunk_times: bool = False
     workload: Optional[WorkloadConfig] = None
 
     def __post_init__(self) -> None:
@@ -105,6 +106,7 @@ class BenchmarkConfig:
             "chunked_prefill",
             "enable_chunked_prefill",
             "concurrency",
+            "record_chunk_times",
             "workload",
         }
         filtered_data = {k: v for k, v in data.items() if k in known_keys}

@@ -82,6 +82,24 @@ class VLLMMetricsSnapshot:
         values = [sample.value for sample in self.samples if sample.name in names]
         return max(values) if values else None
 
+    def histogram_count_above(self, name: str, threshold: float) -> float | None:
+        """Return how many histogram observations exceed one bucket boundary.
+
+        Prometheus buckets are cumulative, so this is the total count minus the
+        bucket at ``threshold``. The threshold must be an exact boundary because
+        counts inside a bucket cannot be split.
+        """
+        buckets: dict[float, float] = {}
+        for sample in self.samples:
+            if sample.name == f"{name}_bucket" and "le" in sample.labels:
+                boundary = float(sample.labels["le"])
+                buckets[boundary] = buckets.get(boundary, 0.0) + sample.value
+        if not buckets:
+            return None
+        if threshold not in buckets or math.inf not in buckets:
+            raise ValueError(f"{name} has no exact bucket boundary at {threshold}")
+        return buckets[math.inf] - buckets[threshold]
+
     def cache_config(self) -> VLLMCacheConfig:
         """Extract one internally consistent active cache configuration."""
         candidates = [
@@ -216,6 +234,20 @@ def compute_prefix_cache_delta(
         kv_cache_usage_after=after.gauge(
             "vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc"
         ),
+    )
+
+
+def compute_histogram_count_above_delta(
+    before: VLLMMetricsSnapshot,
+    after: VLLMMetricsSnapshot,
+    name: str,
+    threshold: float,
+) -> float | None:
+    """Count observations above ``threshold`` within one measured window."""
+    return _counter_delta(
+        before.histogram_count_above(name, threshold),
+        after.histogram_count_above(name, threshold),
+        name,
     )
 
 

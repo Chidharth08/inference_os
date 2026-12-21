@@ -37,8 +37,28 @@ TPOT = (completion_time - first_token_time) / (actual_output_tokens - 1)
 The first output token is attributed to prefill/TTFT. TPOT is undefined when a
 first token was not observed or fewer than two output tokens were generated.
 
-TPOT is an average decode interval. V1–V2 do not store every individual
-inter-token arrival timestamp.
+TPOT is an average decode interval. E000–E009 do not store every individual
+inter-token arrival timestamp. E010 does; see
+[Inter-Token Latency](#inter-token-latency-itl).
+
+### Inter-Token Latency (ITL)
+
+```text
+ITL[i] = chunk_time[i] - chunk_time[i - 1]
+```
+
+ITL keeps every wait between streamed chunks after the first token. It is only
+available when a run sets `record_chunk_times: true`. TPOT averages these waits,
+so one long pause inside an otherwise fast response is nearly invisible in it.
+
+The client observes streamed chunks, not tokens. `chunks_per_output_token` reports
+how closely they match; a value near 1.0 means a chunk gap is a token gap.
+
+- **Worst gap** is the largest ITL inside one response. Its percentiles are taken
+  across requests, so each request counts once.
+- **Stall** is one ITL above the experiment's stated threshold (E010: 0.5 s).
+- **Pooled ITL percentiles** mix all gaps from all requests. Rare stalls can fall
+  outside P95 or even P99, so they must not be used alone to judge stalls.
 
 ## Aggregate Statistics
 

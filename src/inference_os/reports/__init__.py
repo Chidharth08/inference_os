@@ -12,6 +12,7 @@ from inference_os.reports.plots import (
     generate_e008_plots,
     generate_e009_load_plots,
     generate_e009_plots,
+    generate_e010_plots,
 )
 
 __all__ = [
@@ -26,4 +27,5 @@ __all__ = [
     "generate_e008_plots",
     "generate_e009_plots",
     "generate_e009_load_plots",
+    "generate_e010_plots",
 ]

@@ -1,0 +1,44 @@
+# Mixed short/long traffic with chunked prefill OFF.
+# Server must run with --no-enable-chunked-prefill: each prompt is one atomic step.
+experiment_id: E010
+model: Qwen/Qwen2.5-7B-Instruct
+base_url: http://localhost:18000
+warmup_requests: 4
+seed: 42
+temperature: 0.0
+request_timeout_seconds: 300.0
+enable_prefix_caching: false
+enable_chunked_prefill: false
+# Per-step token budget (vLLM --max-num-batched-tokens); null means vLLM decides.
+chunked_prefill: null
+# Keep every token's arrival time so individual pauses can be measured.
+record_chunk_times: true
+telemetry_interval_seconds: 0.1
+device_index: 0
+output_dir: runs
+
+# 0.25/s is the no-overlap control, 1/s is moderate traffic, 2/s adds pressure.
+request_rates: [0.25, 1.0, 2.0]
+requests_per_rate: 40
+
+max_in_flight: 64
+max_drain_seconds: 300.0
+
+slo:
+  percentile: 95.0
+  max_ttft_seconds: 2.0
+  max_e2e_latency_seconds: 5.0
+  max_error_rate: 0.01
+
+# Repeating pattern: three short chat-like requests, then one long document.
+workload:
+  name: mixed_short_long
+  sampling_mode: sequence
+  input_tokens:
+    values: [256, 256, 256, 4096]
+    weights: [1.0, 1.0, 1.0, 1.0]
+  max_output_tokens:
+    values: [128, 128, 128, 64]
+    weights: [1.0, 1.0, 1.0, 1.0]
+  prompt_reuse:
+    mode: none

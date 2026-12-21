@@ -7,6 +7,7 @@ from inference_os.metrics.economics import (
     EconomicsConfig,
     compute_cost_metrics,
 )
+from inference_os.metrics.itl import ITLSummary, summarize_itl
 from inference_os.metrics.request import RequestMeasurement
 from inference_os.metrics.slo import SLOSummary, evaluate_slo, request_meets_slo
 from inference_os.metrics.summary import (
@@ -23,6 +24,8 @@ __all__ = [
     "calculate_metric_stats",
     "compute_benchmark_summary",
     "summarize_length_buckets",
+    "ITLSummary",
+    "summarize_itl",
     "SLOSummary",
     "evaluate_slo",
     "request_meets_slo",
