@@ -1570,3 +1570,126 @@ def generate_e009_load_plots(
     plt.close(fig)
     generated.append(latency_path)
     return generated
+
+
+def generate_e010_plots(
+    rates: Sequence[dict[str, Any]], output_dir: Path | str
+) -> list[Path]:
+    """Plot chunked prefill OFF versus ON for each offered rate."""
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    if not rates:
+        return []
+    items = sorted(rates, key=lambda item: float(item["offered_rate"]))
+    labels = [f"{float(item['offered_rate']):g}" for item in items]
+    positions = list(range(len(items)))
+    conditions = (("chunked_off", "Chunked OFF"), ("chunked_on", "Chunked ON"))
+    width = 0.36
+    generated: list[Path] = []
+
+    def paired_bars(ax: Any, title: str, ylabel: str, value: Any) -> None:
+        for offset, (key, label) in zip((-width / 2, width / 2), conditions):
+            bars = ax.bar(
+                [x + offset for x in positions],
+                [value(item[key]) for item in items],
+                width,
+                label=label,
+            )
+            value_format = "%.0f" if ylabel == "ms" else "%.2f"
+            ax.bar_label(bars, fmt=value_format, padding=2, fontsize=8)
+        ax.set_title(title, fontweight="bold")
+        ax.set_xlabel("Offered rate (requests/s)")
+        ax.set_ylabel(ylabel)
+        ax.set_xticks(positions, labels)
+        ax.margins(y=0.3)  # Keep the legend clear of the value labels.
+        ax.grid(axis="y", linestyle="--", alpha=0.5)
+        ax.set_axisbelow(True)
+        ax.legend()
+
+    def class_ms(request_class: str, metric: str, quantile: str) -> Any:
+        def value(point: dict[str, Any]) -> float:
+            data = point["classes"].get(request_class) or {}
+            if metric == "worst_gap_stats":
+                data = data.get("itl") or {}
+            return float((data.get(metric) or {}).get(quantile, 0.0)) * 1000.0
+
+        return value
+
+    def save(fig: Any, name: str) -> None:
+        fig.tight_layout()
+        fig.savefig(out / name, dpi=200)
+        plt.close(fig)
+        generated.append(out / name)
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
+    for ax, quantile in zip(axes, ("p50", "p95")):
+        paired_bars(
+            ax,
+            f"{quantile.upper()} Across Short Requests",
+            "ms",
+            class_ms("short", "worst_gap_stats", quantile),
+        )
+    fig.suptitle("E010: Longest Pause Inside Each Short Response", fontweight="bold")
+    save(fig, "worst_token_gap_vs_offered_rate.png")
+
+    fig, axes = plt.subplots(
+        1,
+        len(items),
+        figsize=(5 * len(items), 5),
+        squeeze=False,
+        sharex=True,
+        sharey=True,
+    )
+    for ax, item, label in zip(axes[0], items, labels):
+        for (key, name), style in zip(conditions, ("o-", "s--")):
+            itl = item[key]["itl"]
+            total = (itl["gap_stats"] or {}).get("count", 0)
+            edges = [float(edge) * 1000.0 for edge in itl["gaps_above_edge"]]
+            counts = list(itl["gaps_above_edge"].values())
+            ax.plot(
+                edges,
+                # Zero cannot be drawn on a log axis, so the line simply ends there.
+                [100.0 * count / total if count else None for count in counts],
+                style,
+                label=name,
+            )
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        ticks = (25, 50, 100, 200, 500, 1000, 2500)
+        ax.set_xticks(ticks, [str(tick) for tick in ticks])
+        ax.set_xticks([], minor=True)
+        ax.set_title(f"{label} requests/s", fontweight="bold")
+        ax.set_xlabel("Gap length (ms)")
+        ax.set_ylabel("Token gaps longer than this (%)")
+        ax.grid(True, linestyle="--", alpha=0.5)
+        ax.legend()
+    fig.suptitle("E010: Distribution of Waits Between Tokens", fontweight="bold")
+    save(fig, "token_gap_distribution.png")
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    for ax, request_class in zip(axes, ("short", "long")):
+        paired_bars(
+            ax,
+            f"{request_class.capitalize()} Prompts",
+            "ms",
+            class_ms(request_class, "ttft_stats", "p50"),
+        )
+    fig.suptitle("E010: Time to First Token (P50)", fontweight="bold")
+    save(fig, "ttft_by_prompt_class.png")
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5), sharey=True)
+    paired_bars(
+        axes[0],
+        "Completed Throughput",
+        "requests/s",
+        lambda point: float(point["benchmark"]["request_throughput"]),
+    )
+    paired_bars(
+        axes[1],
+        "SLO Goodput",
+        "requests/s",
+        lambda point: float(point["slo"]["goodput"]),
+    )
+    fig.suptitle("E010: Capacity", fontweight="bold")
+    save(fig, "throughput_and_goodput_vs_offered_rate.png")
+    return generated

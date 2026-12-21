@@ -201,6 +201,7 @@ async def execute_benchmark(
             concurrency=config.concurrency,
             warmup_requests=config.warmup_requests,
             after_warmup_hook=after_warmup_hook,
+            record_chunk_times=config.record_chunk_times,
         )
 
     gpu_summary = sampler.get_summary()

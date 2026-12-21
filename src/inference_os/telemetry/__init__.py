@@ -23,12 +23,19 @@ from inference_os.telemetry.vllm_metrics import (
     PrefixCacheMetricsDelta,
     VLLMCacheConfig,
     VLLMMetricsSnapshot,
+    compute_histogram_count_above_delta,
     compute_prefix_cache_delta,
     fetch_vllm_metrics,
     parse_prometheus_text,
     persist_cache_metric_artifacts,
     validate_cache_server_config,
     validate_pristine_cache_state,
+)
+from inference_os.telemetry.vllm_server import (
+    VLLMSchedulerConfig,
+    fetch_vllm_scheduler_config,
+    parse_scheduler_config,
+    validate_scheduler_server_config,
 )
 
 __all__ = [
@@ -50,10 +57,15 @@ __all__ = [
     "PrefixCacheMetricsDelta",
     "VLLMCacheConfig",
     "VLLMMetricsSnapshot",
+    "compute_histogram_count_above_delta",
     "compute_prefix_cache_delta",
     "fetch_vllm_metrics",
     "parse_prometheus_text",
     "persist_cache_metric_artifacts",
     "validate_pristine_cache_state",
     "validate_cache_server_config",
+    "VLLMSchedulerConfig",
+    "fetch_vllm_scheduler_config",
+    "parse_scheduler_config",
+    "validate_scheduler_server_config",
 ]

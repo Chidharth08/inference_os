@@ -43,6 +43,7 @@ async def run_benchmark(
     warmup_requests: int = 0,
     clock_fn: ClockFn = time.perf_counter_ns,
     after_warmup_hook: Optional[AsyncHook] = None,
+    record_chunk_times: bool = False,
 ) -> BenchmarkResult:
     """Execute a benchmark with closed-loop client concurrency.
 
@@ -60,6 +61,7 @@ async def run_benchmark(
         clock_fn: Monotonic nanosecond clock function.
         after_warmup_hook: Optional async callback invoked after warm-up and
             immediately before the measured timing window.
+        record_chunk_times: Keep the arrival time of every streamed chunk.
 
     Returns:
         BenchmarkResult containing raw warmup/measured records and aggregate summary.
@@ -87,6 +89,7 @@ async def run_benchmark(
             input_tokens=input_tokens,
             output_tokens=output_tokens,
             clock_fn=clock_fn,
+            record_chunk_times=record_chunk_times,
         )
         warmup_measurements.append(measurement)
 
@@ -129,6 +132,7 @@ async def run_benchmark(
                     input_tokens=input_tokens,
                     output_tokens=output_tokens,
                     clock_fn=clock_fn,
+                    record_chunk_times=record_chunk_times,
                 )
             except Exception as exc:
                 now = clock_fn()

@@ -1,6 +1,7 @@
 """Unit tests for GPU telemetry collection and background sampler."""
 
 import asyncio
+import time
 from unittest.mock import patch
 
 import pytest
@@ -108,3 +109,23 @@ def test_query_gpu_sample_fallback() -> None:
     """Verify query_gpu_sample returns None when nvidia-smi is unavailable."""
     with patch("shutil.which", return_value=None):
         assert query_gpu_sample() is None
+
+
+def test_slow_gpu_query_does_not_delay_token_timing() -> None:
+    """A slow nvidia-smi call must not pause the loop that timestamps tokens."""
+
+    def slow_query(device_index: int) -> None:
+        time.sleep(0.4)
+
+    async def run() -> float:
+        gaps = []
+        async with GPUTelemetrySampler(interval_seconds=0.01, query_fn=slow_query):
+            last = time.perf_counter()
+            for _ in range(20):
+                await asyncio.sleep(0.02)
+                now = time.perf_counter()
+                gaps.append(now - last)
+                last = now
+        return max(gaps)
+
+    assert asyncio.run(run()) < 0.3

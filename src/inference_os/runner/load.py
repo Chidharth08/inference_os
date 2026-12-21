@@ -67,6 +67,7 @@ async def run_open_loop(
     clock_fn: ClockFn = time.perf_counter_ns,
     sleep_fn: SleepFn = asyncio.sleep,
     after_warmup_hook: AsyncHook | None = None,
+    record_chunk_times: bool = False,
 ) -> OpenLoopResult:
     """Dispatch constant-rate arrivals independently of request completions.
 
@@ -95,6 +96,7 @@ async def run_open_loop(
                 input_tokens,
                 output_tokens,
                 clock_fn,
+                record_chunk_times,
             )
         )
     warmup_duration = (clock_fn() - warmup_start) / 1e9 if warmup_requests else 0.0
@@ -127,6 +129,7 @@ async def run_open_loop(
                 input_tokens,
                 output_tokens,
                 clock_fn,
+                record_chunk_times,
             )
             measurements[index] = replace(
                 measurement,

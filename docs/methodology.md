@@ -38,3 +38,20 @@ E007 treats cache state as an experimental condition.
 A cache-performance conclusion requires both latency evidence and observed
 cache-hit evidence. The configured cache flag or intended shared prefix alone is
 insufficient.
+
+## E010 Chunked-Prefill Isolation Policy
+
+E010 treats the scheduler's prefill mode as the experimental condition.
+
+- Chunked-OFF and chunked-ON conditions run in separate vLLM server lifetimes.
+- The live setting and token budget are read from vLLM's `/server_info` endpoint
+  before requests are sent. Prometheus metrics cannot verify them: vLLM reports a
+  prompt's tokens only when its prefill finishes, chunked or not.
+- KV-cache capacity must be identical in both conditions. Disabling chunked
+  prefill raises the per-step token budget, which can change how much memory vLLM
+  leaves for the KV cache, so the block count is pinned and then checked.
+- Prefix caching is disabled so that no prefill work is skipped.
+- Both conditions run the same request plan at the same offered rates. The lowest
+  rate is a control where requests should not overlap.
+- A conclusion requires client-measured token gaps. The server's own stall count
+  is reported beside the client's as independent evidence.

@@ -169,6 +169,7 @@ async def execute_open_loop_benchmark(
             max_drain_seconds=max_drain_seconds,
             warmup_requests=config.warmup_requests,
             after_warmup_hook=after_warmup_hook,
+            record_chunk_times=config.record_chunk_times,
         )
     gpu_summary = sampler.get_summary()
     slo_summary = evaluate_slo(

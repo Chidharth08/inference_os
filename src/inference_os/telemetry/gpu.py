@@ -137,7 +137,9 @@ class GPUTelemetrySampler:
     async def _sample_loop(self) -> None:
         while self._running:
             try:
-                sample = self._query_fn(self.device_index)
+                # nvidia-smi takes tens of milliseconds. Running it in a thread keeps
+                # it from pausing the event loop that timestamps streamed tokens.
+                sample = await asyncio.to_thread(self._query_fn, self.device_index)
                 if sample is not None:
                     self._samples.append(sample)
             except Exception:
