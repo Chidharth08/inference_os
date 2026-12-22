@@ -55,3 +55,24 @@ E010 treats the scheduler's prefill mode as the experimental condition.
   rate is a control where requests should not overlap.
 - A conclusion requires client-measured token gaps. The server's own stall count
   is reported beside the client's as independent evidence.
+
+## E011 Weight-Quantization Isolation Policy
+
+E011 treats the model's weight format as the experimental condition: BF16 versus
+4-bit AWQ of the same model.
+
+- The two conditions run in separate vLLM server lifetimes.
+- Before requests are sent, the runner reads from `/server_info` which model,
+  quantization method, activation dtype, `max_model_len` and generation-config
+  mode the server loaded, and refuses any mismatch. Both conditions use bf16
+  activations, so the weights are the only difference in arithmetic.
+- The scheduler, memory utilization and block size are identical and verified.
+  The KV-cache block count is deliberately not pinned, because the memory the
+  smaller weights free is one of the results. A pinned server is refused.
+- Speed and capacity requests ignore end-of-sequence, so both conditions do the
+  same amount of work per request.
+- Quality uses a hash-checked dataset, the model's own chat template, greedy
+  decoding, and a fingerprint of every prompt's tokens that must match across
+  conditions. Accuracy is compared question by question (paired), not only as two
+  totals.
+

@@ -34,6 +34,7 @@ class BenchmarkConfig:
     enable_chunked_prefill: bool = False
     concurrency: int = 1
     record_chunk_times: bool = False
+    ignore_eos: bool = False
     workload: Optional[WorkloadConfig] = None
 
     def __post_init__(self) -> None:
@@ -107,6 +108,7 @@ class BenchmarkConfig:
             "enable_chunked_prefill",
             "concurrency",
             "record_chunk_times",
+            "ignore_eos",
             "workload",
         }
         filtered_data = {k: v for k, v in data.items() if k in known_keys}

@@ -196,3 +196,47 @@ Existing input-token throughput counts tokenizer-observed tokens submitted by
 the client. It is effective workload throughput and does not claim that every
 submitted prompt token was physically recomputed. Cache-hit and cached-prompt
 metrics must be reported separately.
+
+## E011 Quantization Metrics
+
+### KV-Cache Capacity
+
+vLLM's `cache_config_info` metric reports `num_gpu_blocks` and
+`kv_cache_size_tokens`: the tokens of context the server can hold at once after
+weights and activations. E011 divides this by the size of one capacity request
+(4,096 + 128 tokens) to estimate how many such requests fit simultaneously.
+
+### Peak Running and Waiting Requests
+
+These are instantaneous gauges, so final counters cannot show them. A background
+poller reads `vllm:num_requests_running`, `vllm:num_requests_waiting` and
+`vllm:kv_cache_usage_perc` about once a second during each measured window and
+records their peaks. When the KV cache is full, vLLM stops admitting new requests,
+so peak running requests plateaus below the offered concurrency. The waiting
+gauge alone cannot show this, because requests also wait briefly for a share of
+the per-step token budget.
+
+### GSM8K Accuracy
+
+A response is correct when its final number equals the reference answer
+numerically: `1,000`, `1000.00` and `1000` are equal. The final number is the last
+number inside the last `\boxed{}`, or the last number in the response when there
+is no box. Each condition reports:
+
+- accuracy with a 95% Wilson interval;
+- truncated responses (the server's `finish_reason` was `length`);
+- responses with no number at all.
+
+### Paired Accuracy Comparison
+
+Both conditions answer the same questions, so E011 compares them question by
+question:
+
+- **Agreement counts:** questions both got right, only BF16 got right, only AWQ got
+  right, and both got wrong.
+- **Difference:** AWQ accuracy minus BF16 accuracy, with a 95% paired interval.
+- **Exact McNemar test:** uses only the questions where the two disagree, because
+  questions both get right or both get wrong say nothing about which is better.
+- **Agreement rates:** the fraction of questions with the same final answer, and
+  the fraction with byte-identical output.
+

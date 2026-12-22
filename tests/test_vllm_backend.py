@@ -7,7 +7,7 @@ from typing import Callable, List
 import httpx
 import pytest
 
-from inference_os.backends import vllm_stream_completion
+from inference_os.backends import vllm_complete, vllm_stream_completion
 from inference_os.runner import run_single_request
 
 
@@ -280,3 +280,47 @@ def test_vllm_adapter_http_error_handling() -> None:
         assert "500" in measurement.error_message
 
     asyncio.run(_test())
+
+
+def test_ignore_eos_is_sent_only_when_requested() -> None:
+    """Existing experiments keep byte-identical request bodies."""
+    payloads: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, text="data: [DONE]\n\n")
+
+    async def run(**kwargs: bool) -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            async for _ in vllm_stream_completion("m", "p", 4, client=c, **kwargs):
+                pass
+
+    asyncio.run(run())
+    asyncio.run(run(ignore_eos=True))
+    assert "ignore_eos" not in payloads[0]
+    assert payloads[1]["ignore_eos"] is True
+
+
+def test_vllm_complete_returns_text_and_usage() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert payload["stream"] is False and payload["temperature"] == 0.0
+        if payload["prompt"] == "bad":
+            return httpx.Response(200, json={"choices": []})
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"text": "\\boxed{4}", "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 7, "completion_tokens": 3},
+            },
+        )
+
+    async def run(prompt: str):
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return await vllm_complete("m", prompt, 16, client=c)
+
+    result = asyncio.run(run("2+2"))
+    assert (result.text, result.finish_reason) == ("\\boxed{4}", "stop")
+    assert (result.prompt_tokens, result.completion_tokens) == (7, 3)
+    with pytest.raises(ValueError, match="choices"):
+        asyncio.run(run("bad"))

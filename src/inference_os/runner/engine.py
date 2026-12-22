@@ -176,6 +176,7 @@ async def execute_benchmark(
                 request_timeout_seconds=config.request_timeout_seconds,
                 base_url=config.base_url,
                 client=client,
+                ignore_eos=config.ignore_eos,
             ):
                 collected_chunks.append(chunk)
                 yield chunk

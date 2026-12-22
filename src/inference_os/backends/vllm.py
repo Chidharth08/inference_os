@@ -1,6 +1,7 @@
 """vLLM OpenAI-compatible HTTP backend streaming adapter."""
 
 import json
+from dataclasses import dataclass
 from typing import AsyncGenerator, Optional
 
 import httpx
@@ -14,6 +15,7 @@ async def vllm_stream_completion(
     client: Optional[httpx.AsyncClient] = None,
     temperature: float = 0.0,
     request_timeout_seconds: float = 300.0,
+    ignore_eos: bool = False,
 ) -> AsyncGenerator[str, None]:
     """Stream text completions from a vLLM OpenAI-compatible server.
 
@@ -27,6 +29,9 @@ async def vllm_stream_completion(
         request_timeout_seconds: Maximum seconds to wait for network activity. This
             is deliberately longer than httpx's default for queued requests and
             long prompt prefills.
+        ignore_eos: Keep generating until ``max_tokens`` even after the model's
+            end-of-sequence token, so every request does the same amount of work.
+            Only sent when true, so existing request bodies are unchanged.
 
     Yields:
         Non-empty generated text chunks as SSE data events arrive.
@@ -39,6 +44,8 @@ async def vllm_stream_completion(
         "stream": True,
         "temperature": temperature,
     }
+    if ignore_eos:
+        payload["ignore_eos"] = True
 
     close_client = False
     if client is None:
@@ -82,3 +89,68 @@ async def vllm_stream_completion(
     finally:
         if close_client:
             await client.aclose()
+
+
+@dataclass(frozen=True, slots=True)
+class CompletionResult:
+    """One finished, non-streamed completion and the server's token accounting."""
+
+    text: str
+    finish_reason: Optional[str]
+    prompt_tokens: Optional[int]
+    completion_tokens: Optional[int]
+
+
+async def vllm_complete(
+    model: str,
+    prompt: str,
+    max_tokens: int,
+    base_url: str = "http://localhost:8000",
+    client: Optional[httpx.AsyncClient] = None,
+    temperature: float = 0.0,
+    request_timeout_seconds: float = 300.0,
+) -> CompletionResult:
+    """Request one complete, non-streamed text completion.
+
+    Used where the answer text matters rather than token timing. The server's
+    ``finish_reason`` tells whether the output was cut off at ``max_tokens``.
+    """
+    payload = {
+        "model": model,
+        "prompt": prompt,
+        "max_tokens": max_tokens,
+        "stream": False,
+        "temperature": temperature,
+    }
+    close_client = client is None
+    if client is None:
+        client = httpx.AsyncClient()
+    try:
+        response = await client.post(
+            f"{base_url.rstrip('/')}/v1/completions",
+            json=payload,
+            timeout=request_timeout_seconds,
+        )
+        response.raise_for_status()
+        parsed = response.json()
+    finally:
+        if close_client:
+            await client.aclose()
+    try:
+        choice = parsed["choices"][0]
+        text = choice["text"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise ValueError("Malformed vLLM completion response missing choices") from exc
+    if not isinstance(text, str):
+        raise ValueError("vLLM completion text is not a string")
+    usage = parsed.get("usage") or {}
+    prompt_tokens = usage.get("prompt_tokens")
+    completion_tokens = usage.get("completion_tokens")
+    return CompletionResult(
+        text=text,
+        finish_reason=choice.get("finish_reason"),
+        prompt_tokens=int(prompt_tokens) if prompt_tokens is not None else None,
+        completion_tokens=(
+            int(completion_tokens) if completion_tokens is not None else None
+        ),
+    )

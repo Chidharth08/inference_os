@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import re
@@ -235,6 +236,145 @@ def compute_prefix_cache_delta(
             "vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc"
         ),
     )
+
+
+_GAUGES: dict[str, tuple[str, ...]] = {
+    "running": ("vllm:num_requests_running",),
+    "waiting": ("vllm:num_requests_waiting",),
+    "kv_cache_usage": ("vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class VLLMGaugeSummary:
+    """Peak and mean scheduler gauges sampled during one measured window."""
+
+    samples: int
+    failed_polls: int
+    interval_seconds: float
+    peak: dict[str, float | None]
+    mean: dict[str, float | None]
+
+
+def extract_vllm_gauges(text: str) -> dict[str, float | None]:
+    """Read the running, waiting and KV-usage gauges from ``/metrics`` text.
+
+    Request counts are summed across engines; KV usage is the fullest engine.
+    Only lines for these gauges are parsed, which keeps polling cheap.
+    """
+    wanted = {alias: key for key, aliases in _GAUGES.items() for alias in aliases}
+    found: dict[str, list[float]] = {}
+    for raw_line in text.splitlines():
+        if not raw_line.startswith("vllm:"):
+            continue
+        match = _SAMPLE_PATTERN.match(raw_line.strip())
+        if match is None or match.group("name") not in wanted:
+            continue
+        value = float(match.group("value"))
+        if math.isfinite(value):
+            found.setdefault(wanted[match.group("name")], []).append(value)
+    result: dict[str, float | None] = {}
+    for key in _GAUGES:
+        values = found.get(key)
+        if not values:
+            result[key] = None
+        elif key == "kv_cache_usage":
+            result[key] = max(values)
+        else:
+            result[key] = sum(values)
+    return result
+
+
+class VLLMGaugePoller:
+    """Poll scheduler gauges in the background during a measured window.
+
+    Final counters cannot show how full the KV cache got or how many requests
+    queued, because those are instantaneous values. Polling records their peaks.
+    Parsing runs in a worker thread so it never delays the event loop that
+    timestamps streamed tokens.
+    """
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        client: httpx.AsyncClient | None = None,
+        interval_seconds: float = 1.0,
+        timeout_seconds: float = 10.0,
+    ) -> None:
+        if interval_seconds <= 0:
+            raise ValueError("interval_seconds must be positive")
+        self.base_url = base_url.rstrip("/")
+        self.interval_seconds = interval_seconds
+        self.timeout_seconds = timeout_seconds
+        self._client = client
+        self._owns_client = client is None
+        self._samples: list[dict[str, float | None]] = []
+        self._failed = 0
+        self._task: asyncio.Task[None] | None = None
+        self._stopping: asyncio.Event | None = None
+
+    def start(self) -> None:
+        """Begin polling. Call from inside the running event loop."""
+        if self._task is not None:
+            raise RuntimeError("poller already started")
+        if self._client is None:
+            self._client = httpx.AsyncClient()
+        self._stopping = asyncio.Event()
+        self._task = asyncio.create_task(self._loop())
+
+    async def _poll_once(self) -> None:
+        assert self._client is not None
+        try:
+            response = await self._client.get(
+                f"{self.base_url}/metrics", timeout=self.timeout_seconds
+            )
+            response.raise_for_status()
+            sample = await asyncio.to_thread(extract_vllm_gauges, response.text)
+        except (httpx.HTTPError, ValueError):
+            self._failed += 1
+            return
+        self._samples.append(sample)
+
+    async def _loop(self) -> None:
+        assert self._stopping is not None
+        while not self._stopping.is_set():
+            await self._poll_once()
+            try:
+                await asyncio.wait_for(
+                    self._stopping.wait(), timeout=self.interval_seconds
+                )
+            except asyncio.TimeoutError:
+                pass
+
+    async def stop(self) -> VLLMGaugeSummary:
+        """Stop polling, take one final sample and summarize the window."""
+        if self._task is None or self._stopping is None:
+            raise RuntimeError("poller was never started")
+        self._stopping.set()
+        await self._task
+        try:
+            # One closing sample, so even a window shorter than the interval
+            # has a reading taken after requests ran.
+            await self._poll_once()
+        finally:
+            if self._owns_client and self._client is not None:
+                await self._client.aclose()
+        peak: dict[str, float | None] = {}
+        mean: dict[str, float | None] = {}
+        for key in _GAUGES:
+            values = [
+                value for item in self._samples if (value := item[key]) is not None
+            ]
+            peak[key] = max(values) if values else None
+            mean[key] = sum(values) / len(values) if values else None
+        return VLLMGaugeSummary(
+            samples=len(self._samples),
+            failed_polls=self._failed,
+            interval_seconds=self.interval_seconds,
+            peak=peak,
+            mean=mean,
+        )
 
 
 def compute_histogram_count_above_delta(
