@@ -166,7 +166,22 @@ give smoother streaming but slower long prompts, and a larger one the reverse; E
 does not map that tradeoff. The stall threshold is a choice, so every condition also
 records how many gaps exceed ten different lengths.
 
-## Results
+## Published Results
 
-Not yet run on a GPU. The pipeline has been tested only against a simulated engine,
-whose timings are assumptions and are not evidence about vLLM.
+The canonical RTX 3090 collection is complete (vLLM 0.30.0, commit `c0c40bf`).
+All 240 canonical requests succeeded, and every validity and comparability check
+passed.
+
+| Rate | Worst pause in short responses (P95), OFF → ON | Gaps > 0.5 s, OFF → ON | Long-prompt TTFT P50, OFF → ON |
+| ---: | ---: | ---: | ---: |
+| 0.25 (control) | 23 → 23 ms | 0 → 0 | 913 → 1,064 ms |
+| 1 | 909 → 137 ms | 20 → 0 | 984 → 1,141 ms |
+| 2 | 918 → 154 ms | 89 → 0 | 991 → 1,262 ms |
+
+Chunked prefill eliminated every freeze longer than 0.5 s, but it did not remove
+waiting: total delay was spread into shorter pauses, so throughput, TPOT, and
+end-to-end latency were unchanged. Long prompts started 16–27% later.
+
+See `outputs/e010_chunked_prefill/e010_report.md` for the complete analysis. Raw
+runs are in `runs/E010_*`, and server logs with exact arguments are in
+`runs/E010_session_20261222/`.

@@ -1,0 +1,7 @@
+# Exact vLLM arguments, as reported in each server log ('non-default args').
+
+## chunked off
+{'model_tag': 'Qwen/Qwen2.5-7B-Instruct', 'host': '127.0.0.1', 'port': 18000, 'model': 'Qwen/Qwen2.5-7B-Instruct', 'dtype': 'bfloat16', 'gpu_memory_utilization': 0.9, 'num_gpu_blocks_override': 2800, 'enable_prefix_caching': False, 'max_num_seqs': 64, 'enable_chunked_prefill': False}
+
+## chunked on
+{'model_tag': 'Qwen/Qwen2.5-7B-Instruct', 'host': '127.0.0.1', 'port': 18000, 'model': 'Qwen/Qwen2.5-7B-Instruct', 'dtype': 'bfloat16', 'gpu_memory_utilization': 0.9, 'num_gpu_blocks_override': 2800, 'enable_prefix_caching': False, 'max_num_batched_tokens': 512, 'max_num_seqs': 64, 'enable_chunked_prefill': True}
