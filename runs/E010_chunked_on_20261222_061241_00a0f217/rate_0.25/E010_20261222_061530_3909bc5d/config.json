@@ -1,0 +1,73 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "base_url": "http://127.0.0.1:18000",
+  "prompt_tokens": 128,
+  "max_output_tokens": 64,
+  "num_requests": 40,
+  "warmup_requests": 4,
+  "seed": 42,
+  "temperature": 0.0,
+  "request_timeout_seconds": 300.0,
+  "telemetry_interval_seconds": 0.1,
+  "device_index": 0,
+  "experiment_id": "E010",
+  "output_dir": "runs/E010_chunked_on_20261222_061241_00a0f217/rate_0.25",
+  "enable_prefix_caching": false,
+  "chunked_prefill": 512,
+  "enable_chunked_prefill": true,
+  "concurrency": 1,
+  "record_chunk_times": true,
+  "workload": {
+    "name": "mixed_short_long",
+    "input_tokens": {
+      "values": [
+        256,
+        256,
+        256,
+        4096
+      ],
+      "weights": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "max_output_tokens": {
+      "values": [
+        128,
+        128,
+        128,
+        64
+      ],
+      "weights": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "prompt_reuse": {
+      "mode": "none",
+      "shared_prefix_tokens": 0,
+      "reuse_group_id": "prefix-1",
+      "cache_block_size_tokens": 16,
+      "application_profile": null,
+      "prompt_layout": "default",
+      "relationship_group_count": 1,
+      "stable_prefix_tokens": 0,
+      "document_tokens": 0
+    },
+    "sampling_mode": "sequence"
+  },
+  "request_rate": 0.25,
+  "duration_seconds": 160.0,
+  "max_in_flight": 64,
+  "max_drain_seconds": 300.0,
+  "slo": {
+    "max_ttft_seconds": 2.0,
+    "max_e2e_latency_seconds": 5.0,
+    "max_error_rate": 0.01,
+    "percentile": 95.0
+  }
+}
