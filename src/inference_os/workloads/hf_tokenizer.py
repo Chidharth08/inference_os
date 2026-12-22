@@ -34,6 +34,14 @@ class HFTokenizer:
         """Decode token IDs to string skipping special tokens."""
         return str(self._tokenizer.decode(token_ids, skip_special_tokens=True))
 
+    def apply_chat_template(self, messages: list[dict[str, str]]) -> str:
+        """Render chat messages with the model's template, ready for its reply."""
+        return str(
+            self._tokenizer.apply_chat_template(
+                messages, tokenize=False, add_generation_prompt=True
+            )
+        )
+
     def count_tokens(self, text: str) -> int:
         """Count tokens in text string."""
         return len(self.encode(text))

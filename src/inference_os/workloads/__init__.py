@@ -4,6 +4,14 @@ from typing import TYPE_CHECKING, Any
 
 from inference_os.workloads.application import prepare_application_prompt_plan
 from inference_os.workloads.base import Tokenizer
+from inference_os.workloads.gsm8k import (
+    GSM8K_INSTRUCTION,
+    GSM8KItem,
+    file_sha256,
+    load_gsm8k,
+    parse_gold_answer,
+    render_gsm8k_prompt,
+)
 from inference_os.workloads.prefix import (
     PreparedPrompt,
     common_prefix_length,
@@ -44,4 +52,10 @@ __all__ = [
     "common_prefix_length",
     "prepare_reuse_prompt_plan",
     "prepare_application_prompt_plan",
+    "GSM8K_INSTRUCTION",
+    "GSM8KItem",
+    "file_sha256",
+    "load_gsm8k",
+    "parse_gold_answer",
+    "render_gsm8k_prompt",
 ]

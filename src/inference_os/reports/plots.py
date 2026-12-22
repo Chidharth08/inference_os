@@ -1693,3 +1693,148 @@ def generate_e010_plots(
     fig.suptitle("E010: Capacity", fontweight="bold")
     save(fig, "throughput_and_goodput_vs_offered_rate.png")
     return generated
+
+
+def generate_e011_plots(summary: dict[str, Any], output_dir: Path | str) -> list[Path]:
+    """Plot BF16 versus 4-bit AWQ: KV capacity, speed, load sweep and accuracy."""
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    conditions = (("bf16", "BF16"), ("awq_int4", "AWQ INT4"))
+    names = [label for _, label in conditions]
+    colors = ("C0", "C1")
+    generated: list[Path] = []
+
+    def save(fig: Any, name: str) -> None:
+        fig.tight_layout()
+        fig.savefig(out / name, dpi=200)
+        plt.close(fig)
+        generated.append(out / name)
+
+    def bars(ax: Any, values: list[float], title: str, ylabel: str, fmt: str) -> Any:
+        drawn = ax.bar(names, values, color=colors, width=0.5)
+        ax.bar_label(drawn, fmt=fmt, padding=2, fontsize=9)
+        ax.set_title(title, fontweight="bold")
+        ax.set_ylabel(ylabel)
+        ax.margins(y=0.2)
+        ax.grid(axis="y", linestyle="--", alpha=0.5)
+        ax.set_axisbelow(True)
+        return drawn
+
+    memory = summary["memory"]
+    fig, ax = plt.subplots(figsize=(6, 5))
+    tokens = [
+        float(memory[key]["kv_cache_tokens"] or 0) / 1000.0 for key, _ in conditions
+    ]
+    drawn = bars(ax, tokens, "KV Cache Capacity", "Thousand tokens", "%.0fk")
+    request_tokens = memory["bf16"]["capacity_request_tokens"]
+    for bar, (key, _) in zip(drawn, conditions):
+        fits = memory[key]["max_concurrent_capacity_requests"]
+        if fits is not None:
+            ax.text(
+                bar.get_x() + bar.get_width() / 2,
+                bar.get_height() / 2,
+                f"fits {fits} requests\nof {request_tokens} tokens",
+                ha="center",
+                va="center",
+                fontsize=9,
+                color="white",
+            )
+    fig.suptitle("E011: Memory Freed by 4-bit Weights", fontweight="bold")
+    save(fig, "kv_cache_capacity.png")
+
+    speed = summary["speed"]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5))
+    bars(
+        axes[0],
+        [float(speed[key]["decode_tpot_p50"] or 0) * 1000.0 for key, _ in conditions],
+        "Time per Output Token (P50)\n256 in / 256 out",
+        "ms",
+        "%.1f",
+    )
+    bars(
+        axes[1],
+        [float(speed[key]["prefill_ttft_p50"] or 0) * 1000.0 for key, _ in conditions],
+        "Time to First Token (P50)\n4,096-token prompt",
+        "ms",
+        "%.0f",
+    )
+    fig.suptitle("E011: Single-Request Speed", fontweight="bold")
+    save(fig, "single_request_speed.png")
+
+    capacity = sorted(summary["capacity"], key=lambda item: int(item["concurrency"]))
+    users = [int(item["concurrency"]) for item in capacity]
+    panels = (
+        ("output_token_throughput", "Output Throughput", "tokens/s", 1.0),
+        ("ttft_p95", "Time to First Token (P95)", "s", 1.0),
+        ("tpot_p50", "Time per Output Token (P50)", "ms", 1000.0),
+        ("peak_running", "Requests Running at Once (peak)", "requests", 1.0),
+    )
+    fig, axes = plt.subplots(2, 2, figsize=(12, 9), sharex=True)
+    for ax, (metric, title, ylabel, scale) in zip(axes.flat, panels):
+        for (key, label), style in zip(conditions, ("o-", "s--")):
+            ax.plot(
+                users,
+                [
+                    None
+                    if item[key][metric] is None
+                    else float(item[key][metric]) * scale
+                    for item in capacity
+                ],
+                style,
+                label=label,
+            )
+        if metric == "peak_running":
+            ax.plot(users, users, ":", color="gray", label="Requests sent")
+        ax.set_title(title, fontweight="bold")
+        ax.set_ylabel(ylabel)
+        ax.set_xticks(users)
+        ax.grid(True, linestyle="--", alpha=0.5)
+        ax.legend()
+    for ax in axes[1]:
+        ax.set_xlabel("Concurrent requests (4,096 in / 128 out)")
+    fig.suptitle("E011: Capacity Under Load", fontweight="bold")
+    save(fig, "capacity_vs_concurrency.png")
+
+    quality = summary["quality"]
+    paired = quality["paired"]
+    fig, axes = plt.subplots(1, 2, figsize=(11, 5))
+    accuracy = [float(quality[key]["accuracy"]) * 100.0 for key, _ in conditions]
+    errors = [
+        [
+            acc - float(quality[key]["ci_low"]) * 100.0
+            for acc, (key, _) in zip(accuracy, conditions)
+        ],
+        [
+            float(quality[key]["ci_high"]) * 100.0 - acc
+            for acc, (key, _) in zip(accuracy, conditions)
+        ],
+    ]
+    drawn = axes[0].bar(
+        names, accuracy, color=colors, width=0.5, yerr=errors, capsize=6
+    )
+    axes[0].bar_label(drawn, fmt="%.1f%%", padding=8, fontsize=9)
+    low = min(float(quality[key]["ci_low"]) for key, _ in conditions) * 100.0
+    axes[0].set_ylim(max(0.0, low - 10.0), 100.0)
+    axes[0].set_title(
+        f"GSM8K Accuracy ({paired['count']} questions)\n95% intervals",
+        fontweight="bold",
+    )
+    axes[0].set_ylabel("Correct (%)")
+    axes[0].grid(axis="y", linestyle="--", alpha=0.5)
+    axes[0].set_axisbelow(True)
+    bars(
+        axes[1],
+        [float(paired["baseline_only"]), float(paired["candidate_only"])],
+        f"Questions Only One Got Right\nMcNemar {_format_p(paired['mcnemar_p_value'])}",
+        "questions",
+        "%.0f",
+    )
+    axes[1].set_xticks([0, 1], ["Only BF16 right", "Only AWQ right"])
+    fig.suptitle("E011: Answer Quality", fontweight="bold")
+    save(fig, "gsm8k_accuracy.png")
+    return generated
+
+
+def _format_p(value: float) -> str:
+    """Report tiny p-values as a bound instead of a misleading 0.000."""
+    return "p < 0.001" if value < 0.001 else f"p = {value:.3f}"

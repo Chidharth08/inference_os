@@ -1,0 +1,2 @@
+# Datasets are verified by SHA-256, so git must never change their line endings.
+data/** -text

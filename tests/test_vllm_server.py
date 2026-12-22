@@ -13,9 +13,13 @@ from inference_os.telemetry.vllm_metrics import (
     parse_prometheus_text,
 )
 from inference_os.telemetry.vllm_server import (
+    VLLMModelConfig,
     VLLMSchedulerConfig,
+    fetch_vllm_model_config,
     fetch_vllm_scheduler_config,
+    parse_model_config,
     parse_scheduler_config,
+    validate_model_server_config,
     validate_scheduler_server_config,
 )
 
@@ -91,3 +95,62 @@ def test_histogram_count_above_threshold_in_window() -> None:
     assert compute_histogram_count_above_delta(before, after, "absent", 0.2) is None
     with pytest.raises(ValueError, match="exact bucket boundary"):
         after.histogram_count_above("m", 0.25)
+
+
+def _model_payload(**changes: object) -> dict:
+    model_config = {
+        "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+        "quantization": "auto_awq",
+        "dtype": "torch.bfloat16",
+        "max_model_len": 8192,
+        "generation_config": "vllm",
+        **changes,
+    }
+    return {"vllm_config": {"model_config": model_config}, "system_env": {"x": 1}}
+
+
+def test_fetch_and_validate_model_config() -> None:
+    async def run(response: httpx.Response) -> VLLMModelConfig:
+        transport = httpx.MockTransport(lambda request: response)
+        async with httpx.AsyncClient(transport=transport) as client:
+            return await fetch_vllm_model_config("http://test", client=client)
+
+    live = asyncio.run(run(httpx.Response(200, json=_model_payload())))
+    assert live == VLLMModelConfig(
+        "Qwen/Qwen2.5-7B-Instruct-AWQ", "auto_awq", "bfloat16", 8192, "vllm"
+    )
+    with pytest.raises(ValueError, match="VLLM_SERVER_DEV_MODE=1"):
+        asyncio.run(run(httpx.Response(404)))
+    expected = dict(
+        expected_model="Qwen/Qwen2.5-7B-Instruct-AWQ",
+        expected_quantization=("auto_awq", "awq_marlin"),
+        expected_dtype="bfloat16",
+        expected_max_model_len=8192,
+        expected_generation_config="vllm",
+    )
+    validate_model_server_config(live, **expected)
+    for change, message in (
+        ({"expected_model": "other"}, "model"),
+        ({"expected_quantization": None}, "expected none"),
+        ({"expected_quantization": ("gptq",)}, "quantization"),
+        ({"expected_dtype": "float16"}, "activation dtype"),
+        ({"expected_max_model_len": 4096}, "max_model_len"),
+        ({"expected_generation_config": "auto"}, "generation_config"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            validate_model_server_config(live, **{**expected, **change})
+
+
+def test_unquantized_model_config_and_malformed_payloads() -> None:
+    live = parse_model_config(_model_payload(quantization=None))
+    assert live.quantization is None
+    validate_model_server_config(
+        live,
+        expected_model=live.model,
+        expected_quantization=None,
+        expected_dtype="bfloat16",
+        expected_max_model_len=8192,
+    )
+    for payload in ({}, {"vllm_config": {"model_config": {"model": "m"}}}):
+        with pytest.raises(ValueError, match="model_config"):
+            parse_model_config(payload)

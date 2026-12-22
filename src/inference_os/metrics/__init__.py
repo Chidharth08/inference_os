@@ -1,5 +1,16 @@
 """Metrics computation and measurement data structures."""
 
+from inference_os.metrics.accuracy import (
+    AccuracySummary,
+    ExtractedAnswer,
+    PairedAccuracy,
+    answers_match,
+    compare_paired_accuracy,
+    extract_final_answer,
+    mcnemar_exact_p,
+    summarize_accuracy,
+    wilson_interval,
+)
 from inference_os.metrics.buckets import summarize_length_buckets
 from inference_os.metrics.economics import (
     CostAssumptions,
@@ -33,4 +44,13 @@ __all__ = [
     "CostMetrics",
     "EconomicsConfig",
     "compute_cost_metrics",
+    "AccuracySummary",
+    "ExtractedAnswer",
+    "PairedAccuracy",
+    "answers_match",
+    "compare_paired_accuracy",
+    "extract_final_answer",
+    "mcnemar_exact_p",
+    "summarize_accuracy",
+    "wilson_interval",
 ]

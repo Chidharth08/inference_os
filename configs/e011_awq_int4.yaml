@@ -1,0 +1,49 @@
+experiment_id: E011
+condition: awq_int4
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+# What vLLM's /server_info must report. vLLM 0.30 serves AWQ checkpoints through
+# its unified "auto_awq" method (Marlin kernels on Ampere); the other names cover
+# versions that report the kernel family instead.
+expected_quantization: [auto_awq, awq_marlin, awq]
+base_url: http://localhost:18000
+seed: 42
+request_timeout_seconds: 900
+telemetry_interval_seconds: 0.1
+device_index: 0
+output_dir: runs
+
+# Identical in both conditions. The KV-cache size is NOT pinned: how much memory
+# the smaller weights free for the KV cache is one of the results.
+server:
+  dtype: bfloat16
+  max_model_len: 8192
+  generation_config: vllm
+  enable_chunked_prefill: true
+  max_num_batched_tokens: 2048
+  max_num_seqs: 64
+  cache_block_size_tokens: 16
+
+# Stage 1: one request at a time.
+speed:
+  warmup_requests: 3
+  num_requests: 20
+  decode: {prompt_tokens: 256, max_output_tokens: 256}
+  prefill: {prompt_tokens: 4096, max_output_tokens: 16}
+
+# Stage 2: closed-loop sweep of simultaneous long requests.
+capacity:
+  prompt_tokens: 4096
+  max_output_tokens: 128
+  concurrency: [1, 8, 16, 24, 32, 48, 64]
+  rounds: 2
+  min_requests: 8
+  warmup_requests: 2
+  poll_interval_seconds: 1.0
+
+# Stage 3: all 1,319 GSM8K test questions, greedy decoding.
+quality:
+  dataset_path: data/gsm8k/test.jsonl
+  dataset_sha256: 3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14
+  instruction: "Please reason step by step, and put your final answer within \\boxed{}."
+  max_tokens: 1024
+  concurrency: 64
