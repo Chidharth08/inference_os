@@ -1,0 +1,204 @@
+{
+  "run_id": "E011_20261222_124844_3791d256",
+  "benchmark": {
+    "total_requests": 20,
+    "successful_requests": 20,
+    "failed_requests": 0,
+    "total_input_tokens": 81920,
+    "total_output_tokens": 320,
+    "total_duration_seconds": 19.067981253,
+    "request_throughput": 1.0488787320814763,
+    "output_token_throughput": 16.78205971330362,
+    "input_token_throughput": 4296.207286605727,
+    "total_token_throughput": 4312.989346319031,
+    "error_rate": 0.0,
+    "ttft_stats": {
+      "count": 20,
+      "mean": 0.8529040991000001,
+      "std_dev": 0.011822439161974186,
+      "min": 0.836294477,
+      "max": 0.876657006,
+      "p50": 0.8507266445,
+      "p90": 0.8694817849,
+      "p95": 0.87550585205,
+      "p99": 0.87642677521
+    },
+    "e2e_latency_stats": {
+      "count": 20,
+      "mean": 0.95306324655,
+      "std_dev": 0.01307712420113015,
+      "min": 0.936016691,
+      "max": 0.976908991,
+      "p50": 0.9500964810000001,
+      "p90": 0.975770209,
+      "p95": 0.9768296355999999,
+      "p99": 0.9768931199199999
+    },
+    "tpot_stats": {
+      "count": 20,
+      "mean": 0.006677276496666666,
+      "std_dev": 0.00024043694823902415,
+      "min": 0.006437752400000001,
+      "max": 0.007520644266666667,
+      "p50": 0.006633434666666667,
+      "p90": 0.00688559808,
+      "p95": 0.007057518633333333,
+      "p99": 0.00742801914
+    },
+    "errors": null
+  },
+  "warmup": {
+    "total_requests": 3,
+    "successful_requests": 3,
+    "failed_requests": 0,
+    "total_input_tokens": 12288,
+    "total_output_tokens": 48,
+    "total_duration_seconds": 2.839109027,
+    "request_throughput": 1.0566695295847826,
+    "output_token_throughput": 16.90671247335652,
+    "input_token_throughput": 4328.118393179269,
+    "total_token_throughput": 4345.025105652626,
+    "error_rate": 0.0,
+    "ttft_stats": {
+      "count": 3,
+      "mean": 0.8476684073333334,
+      "std_dev": 0.0029062732128484685,
+      "min": 0.845364217,
+      "max": 0.850933428,
+      "p50": 0.846707577,
+      "p90": 0.8500882578000001,
+      "p95": 0.8505108429000001,
+      "p99": 0.85084891098
+    },
+    "e2e_latency_stats": {
+      "count": 3,
+      "mean": 0.9461307413333334,
+      "std_dev": 0.0005387376614664209,
+      "min": 0.945539996,
+      "max": 0.946594943,
+      "p50": 0.946257285,
+      "p90": 0.9465274114,
+      "p95": 0.9465611772,
+      "p99": 0.94658818984
+    },
+    "tpot_stats": {
+      "count": 3,
+      "mean": 0.0065641556,
+      "std_dev": 0.00016304643547612808,
+      "min": 0.006377434333333333,
+      "max": 0.006678385266666666,
+      "p50": 0.0066366472,
+      "p90": 0.006670037653333333,
+      "p95": 0.006674211459999999,
+      "p99": 0.006677550505333333
+    },
+    "errors": null
+  },
+  "gpu": {
+    "sample_count": 155,
+    "peak_memory_used_mb": 21300,
+    "avg_memory_used_mb": 21300.0,
+    "peak_utilization_gpu_pct": 100,
+    "avg_utilization_gpu_pct": 94.28387096774193,
+    "total_memory_mb": 24576
+  },
+  "workload": {
+    "profile_name": null,
+    "seed": 42,
+    "sampling_mode": "fixed",
+    "request_count": 20,
+    "target_input_tokens": {
+      "count": 20,
+      "mean": 4096.0,
+      "std_dev": 0.0,
+      "min": 4096.0,
+      "max": 4096.0,
+      "p50": 4096.0,
+      "p90": 4096.0,
+      "p95": 4096.0,
+      "p99": 4096.0
+    },
+    "max_output_tokens": {
+      "count": 20,
+      "mean": 16.0,
+      "std_dev": 0.0,
+      "min": 16.0,
+      "max": 16.0,
+      "p50": 16.0,
+      "p90": 16.0,
+      "p95": 16.0,
+      "p99": 16.0
+    }
+  },
+  "server_cache_config": {
+    "enable_prefix_caching": false,
+    "block_size": 16,
+    "cache_dtype": "auto",
+    "gpu_memory_utilization": 0.9,
+    "labels": {
+      "_block_size_resolved": "True",
+      "block_size": "16",
+      "cache_dtype": "auto",
+      "enable_mamba_fine_grained_prefix_cache": "False",
+      "enable_prefix_caching": "False",
+      "engine": "0",
+      "gpu_memory_utilization": "0.9",
+      "is_attention_free": "False",
+      "kv_cache_dtype_skip_layers": "[]",
+      "kv_cache_layout": "None",
+      "kv_cache_max_concurrency": "33.234375",
+      "kv_cache_memory_bytes": "None",
+      "kv_cache_size_tokens": "272256",
+      "kv_offloading_backend": "native",
+      "kv_offloading_size": "None",
+      "kv_sharing_fast_prefill": "False",
+      "mamba_block_size": "None",
+      "mamba_cache_dtype": "auto",
+      "mamba_cache_mode": "none",
+      "mamba_page_size_padded": "None",
+      "mamba_ssm_cache_dtype": "auto",
+      "num_cpu_blocks": "None",
+      "num_gpu_blocks": "17016",
+      "num_gpu_blocks_override": "None",
+      "prefix_cache_retention_interval": "0",
+      "prefix_caching_hash_algo": "sha256",
+      "prefix_match_unit": "None",
+      "replayssm_buffer_len": "16",
+      "skip_page_size_padded": "None",
+      "sliding_window": "None",
+      "use_kda_recoverssm": "False",
+      "use_replayssm": "False",
+      "user_specified_block_size": "False",
+      "user_specified_mamba_block_size": "False"
+    }
+  },
+  "cache": {
+    "prefix_cache_query_tokens": 0.0,
+    "prefix_cache_hit_tokens": 0.0,
+    "observed_prefix_cache_hit_fraction": null,
+    "prompt_tokens": 81920.0,
+    "cached_prompt_tokens": 0.0,
+    "preemptions": 0.0,
+    "kv_cache_usage_before": 0.0,
+    "kv_cache_usage_after": 0.0
+  },
+  "e011": {
+    "gauges": {
+      "samples": 20,
+      "failed_polls": 0,
+      "interval_seconds": 1.0,
+      "peak": {
+        "running": 1.0,
+        "waiting": 0.0,
+        "kv_cache_usage": 0.015104319717895942
+      },
+      "mean": {
+        "running": 0.45,
+        "waiting": 0.0,
+        "kv_cache_usage": 0.006776373787834261
+      }
+    },
+    "preemptions": 0.0,
+    "mean_output_fraction": 1.0
+  }
+}

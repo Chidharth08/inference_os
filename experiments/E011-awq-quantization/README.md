@@ -211,4 +211,26 @@ Whether AWQ was faster or worse is a result, not a validity check.
 
 ## Published Results
 
-Not yet run.
+The canonical RTX 3090 collection is complete (vLLM 0.30.0, commit `9f854ca`).
+Every request succeeded, and every validity and comparability check passed.
+
+| Measure | BF16 | AWQ INT4 | Change |
+| :--- | ---: | ---: | ---: |
+| Weights in GPU memory | 14.29 GiB | 5.29 GiB | −9.0 GiB |
+| KV-cache tokens | 104,976 | 272,256 | ×2.6 |
+| Time per output token, one request | 19.3 ms | 6.7 ms | −65% |
+| Time to first token, 4,096-token prompt | 850 ms | 851 ms | +0.1% |
+| Peak running requests at 64 offered | 25 | 64 | |
+| Capacity-stage output throughput at 64 | 119 tok/s | 119 tok/s | +0.7% |
+| GSM8K stage output throughput | 2,002 tok/s | 2,592 tok/s | +29% |
+| GSM8K accuracy (1,319 questions) | 92.0% | 91.4% | −0.6 pts (p = 0.42) |
+
+4-bit weights freed 9 GiB for the KV cache and made single-request generation
+2.9× faster, with no significant loss of GSM8K accuracy. AWQ admitted all 64
+long requests while BF16 stopped at 25, but the prompt-heavy capacity stage was
+limited by prefill, which quantization does not speed up. There, AWQ traded
+queueing for slower streaming at the same throughput and end-to-end latency.
+
+See `outputs/e011_awq_quantization/e011_report.md` for the complete analysis. Raw
+runs are in `runs/E011_*`, and server logs with exact arguments are in
+`runs/E011_session_20261222/`.
