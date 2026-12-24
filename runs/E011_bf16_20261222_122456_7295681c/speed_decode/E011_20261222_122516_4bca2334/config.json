@@ -1,0 +1,22 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "base_url": "http://127.0.0.1:18000",
+  "prompt_tokens": 256,
+  "max_output_tokens": 256,
+  "num_requests": 3,
+  "warmup_requests": 1,
+  "seed": 42,
+  "temperature": 0.0,
+  "request_timeout_seconds": 900.0,
+  "telemetry_interval_seconds": 0.1,
+  "device_index": 0,
+  "experiment_id": "E011",
+  "output_dir": "/workspace/e011_pilot/E011_bf16_20261222_122456_7295681c/speed_decode",
+  "enable_prefix_caching": false,
+  "chunked_prefill": 2048,
+  "enable_chunked_prefill": true,
+  "concurrency": 1,
+  "record_chunk_times": false,
+  "ignore_eos": true,
+  "workload": null
+}

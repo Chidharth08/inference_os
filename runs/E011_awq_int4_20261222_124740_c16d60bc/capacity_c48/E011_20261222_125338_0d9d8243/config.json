@@ -1,0 +1,22 @@
+{
+  "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+  "base_url": "http://127.0.0.1:18000",
+  "prompt_tokens": 4096,
+  "max_output_tokens": 128,
+  "num_requests": 96,
+  "warmup_requests": 2,
+  "seed": 42,
+  "temperature": 0.0,
+  "request_timeout_seconds": 900.0,
+  "telemetry_interval_seconds": 0.1,
+  "device_index": 0,
+  "experiment_id": "E011",
+  "output_dir": "runs/E011_awq_int4_20261222_124740_c16d60bc/capacity_c48",
+  "enable_prefix_caching": false,
+  "chunked_prefill": 2048,
+  "enable_chunked_prefill": true,
+  "concurrency": 48,
+  "record_chunk_times": false,
+  "ignore_eos": true,
+  "workload": null
+}
