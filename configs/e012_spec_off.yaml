@@ -1,0 +1,50 @@
+experiment_id: E012
+condition: spec_off
+model: Qwen/Qwen2.5-7B-Instruct
+# No speculation: /server_info must report speculative_config null.
+speculative: null
+base_url: http://localhost:18000
+seed: 42
+request_timeout_seconds: 900
+telemetry_interval_seconds: 0.1
+device_index: 0
+output_dir: runs
+
+# Identical in both conditions. E011's BF16 settings plus two pins: vLLM 0.30
+# runs n-gram speculation only on its V1 model runner and without async
+# scheduling, so the spec_off server is pinned the same way (see the README).
+server:
+  dtype: bfloat16
+  max_model_len: 8192
+  generation_config: vllm
+  enable_chunked_prefill: true
+  max_num_batched_tokens: 2048
+  max_num_seqs: 64
+  cache_block_size_tokens: 16
+  async_scheduling: false
+  v2_model_runner: false
+
+# Real text with natural stopping, greedy decoding. Whether a guess is right
+# depends on the text, so fixed-length synthetic prompts would be meaningless.
+workloads:
+  # Copy-heavy: rename one function in a generated Python module and return the
+  # whole module. Most of the answer repeats the prompt.
+  code_edit:
+    functions_per_file: 10
+    max_tokens: 1024
+  # Low-copy: step-by-step math reasoning writes mostly new text.
+  gsm8k:
+    dataset_path: data/gsm8k/test.jsonl
+    dataset_sha256: 3730d312f6e3440559ace48831e51066acaca737f6eabec99bccb9e4b3c39d14
+    instruction: "Please reason step by step, and put your final answer within \\boxed{}."
+    max_tokens: 1024
+
+# Closed-loop sweep. Each level runs max(rounds x users, min_requests) requests
+# on the first prompts of one pool, so every level and both conditions answer
+# the same prompts: 16, 16, 32 and 128.
+load:
+  concurrency: [1, 4, 16, 64]
+  rounds: 2
+  min_requests: 16
+  warmup_requests: 2
+  poll_interval_seconds: 1.0

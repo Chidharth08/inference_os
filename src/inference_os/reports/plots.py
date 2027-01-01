@@ -1838,3 +1838,221 @@ def generate_e011_plots(summary: dict[str, Any], output_dir: Path | str) -> list
 def _format_p(value: float) -> str:
     """Report tiny p-values as a bound instead of a misleading 0.000."""
     return "p < 0.001" if value < 0.001 else f"p = {value:.3f}"
+
+
+def generate_e011b_plots(summary: dict[str, Any], output_dir: Path | str) -> list[Path]:
+    """Plot BF16 versus AWQ when long outputs make the KV cache the limit."""
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    conditions = (("bf16", "BF16", "o-", "C0"), ("awq_int4", "AWQ INT4", "s--", "C1"))
+    points = sorted(summary["points"], key=lambda item: int(item["concurrency"]))
+    users = [int(item["concurrency"]) for item in points]
+    shape = summary["workload"]
+    shape_label = f"{shape['prompt_tokens']:,} in / {shape['output_tokens']:,} out"
+    panels = (
+        ("output_token_throughput", "Output Throughput", "tokens/s", 1.0),
+        ("tpot_p50", "Time per Output Token (P50)", "ms", 1000.0),
+        ("peak_running", "Requests Running at Once (peak)", "requests", 1.0),
+        ("preemptions", "Preemptions (requests evicted and recomputed)", "count", 1.0),
+    )
+    fig, axes = plt.subplots(2, 2, figsize=(12, 9), sharex=True)
+    for ax, (metric, title, ylabel, scale) in zip(axes.flat, panels):
+        for key, label, style, color in conditions:
+            ax.plot(
+                users,
+                [
+                    None
+                    if item[key][metric] is None
+                    else float(item[key][metric]) * scale
+                    for item in points
+                ],
+                style,
+                color=color,
+                label=label,
+            )
+        if metric == "preemptions":
+            # Counts cannot be negative; keep zero at the bottom when all are 0.
+            ax.set_ylim(bottom=0, top=max(ax.get_ylim()[1], 1.0))
+        if metric == "peak_running":
+            ax.plot(users, users, ":", color="gray", label="Requests sent")
+            for key, label, _, color in conditions:
+                fits = summary["memory"][key]["max_concurrent_requests"]
+                if fits is not None and fits <= max(users) * 1.5:
+                    ax.axhline(fits, color=color, alpha=0.4, linewidth=1)
+                    ax.annotate(
+                        f"{label} KV cache fits {fits}",
+                        (users[0], fits),
+                        textcoords="offset points",
+                        xytext=(0, 4),
+                        fontsize=8,
+                        color=color,
+                    )
+        ax.set_title(title, fontweight="bold")
+        ax.set_ylabel(ylabel)
+        ax.set_xticks(users)
+        ax.grid(True, linestyle="--", alpha=0.5)
+        ax.legend()
+    for ax in axes[1]:
+        ax.set_xlabel(f"Concurrent requests ({shape_label})")
+    fig.suptitle("E011B: Generation-Heavy Load", fontweight="bold")
+    fig.tight_layout()
+    path = out / "decode_capacity_vs_concurrency.png"
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+    return [path]
+
+
+def generate_e012_plots(summary: dict[str, Any], output_dir: Path | str) -> list[Path]:
+    """Plot n-gram speculation: speedup, latency, throughput and acceptance."""
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    labels = {"code_edit": "Code edit (copy-heavy)", "gsm8k": "GSM8K (low-copy)"}
+    styles = {"code_edit": ("o-", "C2"), "gsm8k": ("s--", "C3")}
+    workloads = summary["workloads"]
+    generated: list[Path] = []
+
+    def save(fig: Any, name: str) -> None:
+        fig.tight_layout()
+        fig.savefig(out / name, dpi=200)
+        plt.close(fig)
+        generated.append(out / name)
+
+    def levels(name: str) -> list[dict[str, Any]]:
+        return sorted(workloads[name]["points"], key=lambda item: item["concurrency"])
+
+    def log_x(ax: Any, users: list[int]) -> None:
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(users, [str(item) for item in users])
+        ax.minorticks_off()
+
+    fig, ax = plt.subplots(figsize=(8, 5.5))
+    for name, item in workloads.items():
+        points = levels(name)
+        users = [point["concurrency"] for point in points]
+        style, color = styles.get(name, ("o-", None))
+        ax.plot(
+            users,
+            [point["tpot_speedup"] for point in points],
+            style,
+            color=color,
+            label=labels.get(name, name),
+        )
+        for user, point in zip(users, points):
+            if point["tpot_speedup"] is not None:
+                ax.annotate(
+                    f"x{point['tpot_speedup']:.2f}",
+                    (user, point["tpot_speedup"]),
+                    textcoords="offset points",
+                    xytext=(0, 7),
+                    ha="center",
+                    fontsize=8,
+                )
+        log_x(ax, users)
+    ax.axhline(1.0, color="gray", linestyle=":", label="No change")
+    ax.set_xlabel("Concurrent requests")
+    ax.set_ylabel("TPOT speedup (off / n-gram, P50)")
+    ax.set_title("Speedup per Output Token", fontweight="bold")
+    ax.grid(True, linestyle="--", alpha=0.5)
+    ax.margins(y=0.15)
+    ax.legend()
+    fig.suptitle("E012: When Does N-gram Speculation Pay Off?", fontweight="bold")
+    save(fig, "speedup_vs_concurrency.png")
+
+    for metric, title, ylabel, scale, filename in (
+        (
+            "tpot_p50",
+            "Time per Output Token (P50)",
+            "ms",
+            1000.0,
+            "tpot_vs_concurrency.png",
+        ),
+        (
+            "output_token_throughput",
+            "Output Throughput",
+            "tokens/s",
+            1.0,
+            "throughput_vs_concurrency.png",
+        ),
+    ):
+        fig, axes = plt.subplots(1, len(workloads), figsize=(12, 5), squeeze=False)
+        for ax, name in zip(axes[0], workloads):
+            points = levels(name)
+            users = [point["concurrency"] for point in points]
+            for key, label, style, color in (
+                ("spec_off", "Speculation off", "o-", "C0"),
+                ("ngram", "N-gram (k=4)", "s--", "C1"),
+            ):
+                ax.plot(
+                    users,
+                    [
+                        None
+                        if point[key][metric] is None
+                        else float(point[key][metric]) * scale
+                        for point in points
+                    ],
+                    style,
+                    color=color,
+                    label=label,
+                )
+            log_x(ax, users)
+            ax.set_title(labels.get(name, name), fontweight="bold")
+            ax.set_xlabel("Concurrent requests")
+            ax.set_ylabel(ylabel)
+            ax.grid(True, linestyle="--", alpha=0.5)
+            ax.legend()
+        fig.suptitle(f"E012: {title}", fontweight="bold")
+        save(fig, filename)
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    for name in workloads:
+        points = levels(name)
+        users = [point["concurrency"] for point in points]
+        style, color = styles.get(name, ("o-", None))
+        rates = [point["acceptance"]["acceptance_rate"] for point in points]
+        axes[0].plot(
+            users,
+            [None if rate is None else rate * 100.0 for rate in rates],
+            style,
+            color=color,
+            label=labels.get(name, name),
+        )
+        log_x(axes[0], users)
+    axes[0].set_title("Guessed Tokens Accepted", fontweight="bold")
+    axes[0].set_xlabel("Concurrent requests")
+    axes[0].set_ylabel("Accepted / proposed (%)")
+    axes[0].set_ylim(0, 100)
+    axes[0].grid(True, linestyle="--", alpha=0.5)
+    axes[0].legend()
+    width = 0.8 / max(len(workloads), 1)
+    for offset, name in enumerate(workloads):
+        first = levels(name)[0]["acceptance"]
+        drafts = first["drafts"] or 0
+        per_position = first["accepted_per_position"] or []
+        shares = [value / drafts * 100.0 if drafts else 0.0 for value in per_position]
+        positions = [
+            index + 1 + (offset - (len(workloads) - 1) / 2) * width
+            for index in range(len(shares))
+        ]
+        _, color = styles.get(name, ("o-", None))
+        drawn = axes[1].bar(
+            positions, shares, width=width, color=color, label=labels.get(name, name)
+        )
+        axes[1].bar_label(drawn, fmt="%.0f%%", padding=2, fontsize=8)
+    axes[1].set_title(
+        "Drafts Whose Guess Survived to Position k\n(lowest concurrency)",
+        fontweight="bold",
+    )
+    longest = max(
+        (len(levels(name)[0]["acceptance"]["accepted_per_position"] or []))
+        for name in workloads
+    )
+    axes[1].set_xticks(range(1, longest + 1))
+    axes[1].set_xlabel("Guessed token position")
+    axes[1].set_ylabel("Share of drafts (%)")
+    axes[1].set_ylim(0, 125)
+    axes[1].grid(axis="y", linestyle="--", alpha=0.5)
+    axes[1].set_axisbelow(True)
+    axes[1].legend(loc="upper right", ncols=2, fontsize=8)
+    fig.suptitle("E012: How Often the Guesses Were Right", fontweight="bold")
+    save(fig, "acceptance.png")
+    return generated
