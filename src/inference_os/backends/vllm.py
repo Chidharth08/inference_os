@@ -2,7 +2,7 @@
 
 import json
 from dataclasses import dataclass
-from typing import AsyncGenerator, Optional
+from typing import Any, AsyncGenerator, Optional
 
 import httpx
 
@@ -16,6 +16,7 @@ async def vllm_stream_completion(
     temperature: float = 0.0,
     request_timeout_seconds: float = 300.0,
     ignore_eos: bool = False,
+    stream_info: Optional[dict[str, Any]] = None,
 ) -> AsyncGenerator[str, None]:
     """Stream text completions from a vLLM OpenAI-compatible server.
 
@@ -32,6 +33,11 @@ async def vllm_stream_completion(
         ignore_eos: Keep generating until ``max_tokens`` even after the model's
             end-of-sequence token, so every request does the same amount of work.
             Only sent when true, so existing request bodies are unchanged.
+        stream_info: When given, the server is asked to append its token usage
+            to the stream, and this dict receives ``finish_reason``,
+            ``prompt_tokens`` and ``completion_tokens``. One streamed chunk can
+            carry several tokens (speculative decoding), so chunks cannot be
+            counted as tokens. Omitted, the request body is unchanged.
 
     Yields:
         Non-empty generated text chunks as SSE data events arrive.
@@ -46,6 +52,8 @@ async def vllm_stream_completion(
     }
     if ignore_eos:
         payload["ignore_eos"] = True
+    if stream_info is not None:
+        payload["stream_options"] = {"include_usage": True}
 
     close_client = False
     if client is None:
@@ -80,6 +88,8 @@ async def vllm_stream_completion(
                             "Malformed vLLM response chunk missing 'choices' list: "
                             f"{data_content}"
                         )
+                    if stream_info is not None:
+                        _record_stream_info(stream_info, parsed, choices)
                     if choices:
                         first_choice = choices[0]
                         if isinstance(first_choice, dict):
@@ -89,6 +99,21 @@ async def vllm_stream_completion(
     finally:
         if close_client:
             await client.aclose()
+
+
+def _record_stream_info(
+    info: dict[str, Any], parsed: dict[str, Any], choices: list[Any]
+) -> None:
+    """Keep the finish reason and the final usage chunk of a stream."""
+    if choices and isinstance(choices[0], dict):
+        reason = choices[0].get("finish_reason")
+        if reason is not None:
+            info["finish_reason"] = reason
+    usage = parsed.get("usage")
+    if isinstance(usage, dict):
+        for key in ("prompt_tokens", "completion_tokens"):
+            if usage.get(key) is not None:
+                info[key] = int(usage[key])
 
 
 @dataclass(frozen=True, slots=True)

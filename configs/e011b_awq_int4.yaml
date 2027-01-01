@@ -1,0 +1,37 @@
+experiment_id: E011B
+condition: awq_int4
+model: Qwen/Qwen2.5-7B-Instruct-AWQ
+# What vLLM's /server_info must report (see configs/e011_awq_int4.yaml).
+expected_quantization: [auto_awq, awq_marlin, awq]
+base_url: http://localhost:18000
+seed: 42
+# At 192 users BF16 queues most requests behind the KV cache, so a request can
+# wait several minutes before its first token.
+request_timeout_seconds: 1800
+telemetry_interval_seconds: 0.1
+device_index: 0
+output_dir: runs
+
+# Identical to E011 except max_num_seqs, raised so that only the KV cache, not a
+# request-count limit, decides how many requests run at once. The KV-cache size
+# is not pinned: it is the result.
+server:
+  dtype: bfloat16
+  max_model_len: 8192
+  generation_config: vllm
+  enable_chunked_prefill: true
+  max_num_batched_tokens: 2048
+  max_num_seqs: 256
+  cache_block_size_tokens: 16
+
+# Generation-heavy: short prompts, long fixed-length outputs (ignore_eos). Each
+# request needs 1,024 tokens = 64 KV blocks, so with E011's cache sizes BF16 fits
+# about 102 at once and AWQ about 265.
+load:
+  prompt_tokens: 256
+  max_output_tokens: 768
+  concurrency: [16, 32, 64, 128, 192]
+  rounds: 2
+  min_requests: 16
+  warmup_requests: 2
+  poll_interval_seconds: 1.0

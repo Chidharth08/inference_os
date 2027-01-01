@@ -487,3 +487,117 @@ def _cache_config_from_labels(labels: dict[str, str]) -> VLLMCacheConfig:
         gpu_memory_utilization=utilization,
         labels=dict(labels),
     )
+
+
+_SPEC_DECODE_COUNTERS: dict[str, tuple[str, ...]] = {
+    "drafts": ("vllm:spec_decode_num_drafts", "vllm:spec_decode_num_drafts_total"),
+    "draft_tokens": (
+        "vllm:spec_decode_num_draft_tokens",
+        "vllm:spec_decode_num_draft_tokens_total",
+    ),
+    "accepted_tokens": (
+        "vllm:spec_decode_num_accepted_tokens",
+        "vllm:spec_decode_num_accepted_tokens_total",
+    ),
+    "generation_tokens": (
+        "vllm:generation_tokens",
+        "vllm:generation_tokens_total",
+    ),
+}
+_ACCEPTED_PER_POSITION = (
+    "vllm:spec_decode_num_accepted_tokens_per_pos",
+    "vllm:spec_decode_num_accepted_tokens_per_pos_total",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SpecDecodeDelta:
+    """Speculative-decoding counters over one measured window.
+
+    A draft is one guess of up to k tokens for one request in one step. The
+    target model checks the guess and keeps the longest correct prefix, then
+    adds one token of its own, so a step emits ``1 + accepted`` tokens.
+    ``None`` counters mean the server does not expose them (speculation off).
+    """
+
+    drafts: float | None
+    draft_tokens: float | None
+    accepted_tokens: float | None
+    generation_tokens: float | None
+    accepted_per_position: tuple[float, ...]
+
+    @property
+    def acceptance_rate(self) -> float | None:
+        """Share of proposed tokens the target model kept."""
+        if not self.draft_tokens or self.accepted_tokens is None:
+            return None
+        return self.accepted_tokens / self.draft_tokens
+
+    @property
+    def mean_accepted_per_draft(self) -> float | None:
+        if not self.drafts or self.accepted_tokens is None:
+            return None
+        return self.accepted_tokens / self.drafts
+
+    @property
+    def accepted_share_of_output(self) -> float | None:
+        """Share of all generated tokens that came from accepted guesses."""
+        if not self.generation_tokens or self.accepted_tokens is None:
+            return None
+        return self.accepted_tokens / self.generation_tokens
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "drafts": self.drafts,
+            "draft_tokens": self.draft_tokens,
+            "accepted_tokens": self.accepted_tokens,
+            "generation_tokens": self.generation_tokens,
+            "accepted_per_position": list(self.accepted_per_position),
+            "acceptance_rate": self.acceptance_rate,
+            "mean_accepted_per_draft": self.mean_accepted_per_draft,
+            "accepted_share_of_output": self.accepted_share_of_output,
+        }
+
+
+def _summed(snapshot: VLLMMetricsSnapshot, names: tuple[str, ...]) -> float | None:
+    for name in names:
+        values = [sample.value for sample in snapshot.samples if sample.name == name]
+        if values:
+            return sum(values)
+    return None
+
+
+def _per_position(snapshot: VLLMMetricsSnapshot) -> dict[int, float]:
+    for name in _ACCEPTED_PER_POSITION:
+        found: dict[int, float] = {}
+        for sample in snapshot.samples:
+            if sample.name == name and "position" in sample.labels:
+                position = int(sample.labels["position"])
+                found[position] = found.get(position, 0.0) + sample.value
+        if found:
+            return found
+    return {}
+
+
+def compute_spec_decode_delta(
+    before: VLLMMetricsSnapshot, after: VLLMMetricsSnapshot
+) -> SpecDecodeDelta:
+    """Difference the speculative-decoding counters across one window."""
+    values = {
+        key: _counter_delta(_summed(before, names), _summed(after, names), key)
+        for key, names in _SPEC_DECODE_COUNTERS.items()
+    }
+    start, end = _per_position(before), _per_position(after)
+    if set(start) - set(end):
+        raise ValueError("spec-decode per-position counters disappeared")
+    positions = tuple(
+        float(_counter_delta(start.get(index, 0.0), end[index], "accepted_per_pos"))
+        for index in sorted(end)
+    )
+    return SpecDecodeDelta(
+        drafts=values["drafts"],
+        draft_tokens=values["draft_tokens"],
+        accepted_tokens=values["accepted_tokens"],
+        generation_tokens=values["generation_tokens"],
+        accepted_per_position=positions,
+    )

@@ -15,10 +15,13 @@ from inference_os.telemetry.vllm_metrics import (
 from inference_os.telemetry.vllm_server import (
     VLLMModelConfig,
     VLLMSchedulerConfig,
+    VLLMSpeculativeConfig,
     fetch_vllm_model_config,
     fetch_vllm_scheduler_config,
     parse_model_config,
     parse_scheduler_config,
+    parse_speculative_config,
+    parse_v2_model_runner_setting,
     validate_model_server_config,
     validate_scheduler_server_config,
 )
@@ -154,3 +157,76 @@ def test_unquantized_model_config_and_malformed_payloads() -> None:
     for payload in ({}, {"vllm_config": {"model_config": {"model": "m"}}}):
         with pytest.raises(ValueError, match="model_config"):
             parse_model_config(payload)
+
+
+def test_scheduler_reports_async_scheduling_when_present() -> None:
+    payload = _payload()
+    assert parse_scheduler_config(payload).async_scheduling is None
+    payload["vllm_config"]["scheduler_config"]["async_scheduling"] = False
+    assert parse_scheduler_config(payload).async_scheduling is False
+    payload["vllm_config"]["scheduler_config"]["async_scheduling"] = "no"
+    with pytest.raises(ValueError, match="async_scheduling"):
+        parse_scheduler_config(payload)
+
+
+def test_short_prompts_skip_the_chunking_check() -> None:
+    live = VLLMSchedulerConfig(True, 2048, 64)
+    validate_scheduler_server_config(
+        live,
+        expected_enabled=True,
+        expected_token_budget=2048,
+        longest_prompt_tokens=None,
+    )
+    with pytest.raises(ValueError, match="never split"):
+        validate_scheduler_server_config(
+            live,
+            expected_enabled=True,
+            expected_token_budget=2048,
+            longest_prompt_tokens=256,
+        )
+
+
+def test_parse_speculative_config() -> None:
+    assert (
+        parse_speculative_config({"vllm_config": {"speculative_config": None}}) is None
+    )
+    payload = {
+        "vllm_config": {
+            "speculative_config": {
+                "method": "ngram",
+                "num_speculative_tokens": 4,
+                "prompt_lookup_max": 4,
+                "prompt_lookup_min": 2,
+                "model": "ngram",
+                "target_model_config": {"model": "big"},
+            }
+        }
+    }
+    assert parse_speculative_config(payload) == VLLMSpeculativeConfig("ngram", 4, 4, 2)
+    for bad in (
+        {},
+        {"vllm_config": {"speculative_config": "ngram"}},
+        {"vllm_config": {"speculative_config": {"method": "ngram"}}},
+    ):
+        with pytest.raises(ValueError, match="speculative_config"):
+            parse_speculative_config(bad)
+
+
+@pytest.mark.parametrize(
+    ("env", "expected"),
+    [
+        ({}, None),
+        ({"VLLM_USE_V2_MODEL_RUNNER": False}, False),
+        ({"VLLM_USE_V2_MODEL_RUNNER": "0"}, False),
+        ({"VLLM_USE_V2_MODEL_RUNNER": True}, True),
+    ],
+)
+def test_parse_v2_model_runner_setting(env: dict, expected: bool | None) -> None:
+    assert parse_v2_model_runner_setting({"vllm_env": env}) is expected
+
+
+def test_v2_model_runner_setting_rejects_bad_payloads() -> None:
+    with pytest.raises(ValueError, match="vllm_env"):
+        parse_v2_model_runner_setting({})
+    with pytest.raises(ValueError, match="unexpected value"):
+        parse_v2_model_runner_setting({"vllm_env": {"VLLM_USE_V2_MODEL_RUNNER": "x"}})

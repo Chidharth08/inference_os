@@ -324,3 +324,34 @@ def test_vllm_complete_returns_text_and_usage() -> None:
     assert (result.prompt_tokens, result.completion_tokens) == (7, 3)
     with pytest.raises(ValueError, match="choices"):
         asyncio.run(run("bad"))
+
+
+def test_stream_info_records_server_usage_and_finish_reason() -> None:
+    """One chunk may carry several tokens, so the server's count is kept."""
+    payloads: list[dict] = []
+    sse = (
+        'data: {"choices":[{"text":"a b c","finish_reason":null}]}\n\n'
+        'data: {"choices":[{"text":" d","finish_reason":"stop"}]}\n\n'
+        'data: {"choices":[],"usage":{"prompt_tokens":7,"completion_tokens":4}}\n\n'
+        "data: [DONE]\n\n"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payloads.append(json.loads(request.content))
+        return httpx.Response(200, text=sse)
+
+    async def run(info: dict | None) -> list[str]:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as c:
+            return [
+                chunk
+                async for chunk in vllm_stream_completion(
+                    "m", "p", 8, client=c, stream_info=info
+                )
+            ]
+
+    info: dict = {}
+    assert asyncio.run(run(info)) == ["a b c", " d"]
+    assert info == {"finish_reason": "stop", "prompt_tokens": 7, "completion_tokens": 4}
+    assert payloads[0]["stream_options"] == {"include_usage": True}
+    asyncio.run(run(None))
+    assert "stream_options" not in payloads[1]

@@ -15,6 +15,9 @@ class VLLMSchedulerConfig:
     enable_chunked_prefill: bool
     max_num_batched_tokens: int
     max_num_seqs: int
+    # Whether CPU scheduling of the next step overlaps the GPU step. None when the
+    # server does not report it.
+    async_scheduling: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,10 +106,14 @@ def parse_scheduler_config(payload: Any) -> VLLMSchedulerConfig:
         raise ValueError("/server_info is missing scheduler_config fields") from exc
     if not isinstance(enabled, bool):
         raise ValueError("enable_chunked_prefill in /server_info is not boolean")
+    async_scheduling = scheduler.get("async_scheduling")
+    if async_scheduling is not None and not isinstance(async_scheduling, bool):
+        raise ValueError("async_scheduling in /server_info is not boolean")
     return VLLMSchedulerConfig(
         enable_chunked_prefill=enabled,
         max_num_batched_tokens=int(budget),
         max_num_seqs=int(max_seqs),
+        async_scheduling=async_scheduling,
     )
 
 
@@ -115,9 +122,13 @@ def validate_scheduler_server_config(
     *,
     expected_enabled: bool,
     expected_token_budget: int | None,
-    longest_prompt_tokens: int,
+    longest_prompt_tokens: int | None,
 ) -> None:
-    """Fail fast when the live server disagrees with the benchmark condition."""
+    """Fail fast when the live server disagrees with the benchmark condition.
+
+    ``longest_prompt_tokens`` is for experiments about chunking itself: it
+    refuses a budget that would never split a prompt. ``None`` skips that check.
+    """
     if live.enable_chunked_prefill != expected_enabled:
         raise ValueError(
             "live vLLM chunked-prefill state does not match the benchmark config: "
@@ -132,7 +143,11 @@ def validate_scheduler_server_config(
             f"expected {expected_token_budget}, "
             f"observed {live.max_num_batched_tokens}"
         )
-    if expected_enabled and live.max_num_batched_tokens >= longest_prompt_tokens:
+    if (
+        expected_enabled
+        and longest_prompt_tokens is not None
+        and live.max_num_batched_tokens >= longest_prompt_tokens
+    ):
         raise ValueError(
             "chunked prefill would never split a prompt: token budget "
             f"{live.max_num_batched_tokens} covers the longest prompt "
@@ -222,3 +237,66 @@ def validate_model_server_config(
             f"expected {expected_generation_config}, "
             f"observed {live.generation_config}"
         )
+
+
+@dataclass(frozen=True, slots=True)
+class VLLMSpeculativeConfig:
+    """Speculative-decoding settings the server is really using."""
+
+    method: str
+    num_speculative_tokens: int
+    prompt_lookup_max: int | None = None
+    prompt_lookup_min: int | None = None
+
+
+def parse_speculative_config(payload: Any) -> VLLMSpeculativeConfig | None:
+    """Return the live speculative settings, or ``None`` when speculation is off."""
+    try:
+        vllm_config = payload["vllm_config"]
+        speculative = vllm_config["speculative_config"]
+    except (KeyError, TypeError) as exc:
+        raise ValueError("/server_info is missing speculative_config") from exc
+    if speculative is None:
+        return None
+    if not isinstance(speculative, dict):
+        raise ValueError("speculative_config in /server_info is not a mapping")
+    try:
+        method = speculative["method"]
+        tokens = speculative["num_speculative_tokens"]
+    except KeyError as exc:
+        raise ValueError("speculative_config in /server_info is incomplete") from exc
+
+    def optional_int(key: str) -> int | None:
+        value = speculative.get(key)
+        return int(value) if value is not None else None
+
+    return VLLMSpeculativeConfig(
+        method=str(method),
+        num_speculative_tokens=int(tokens),
+        prompt_lookup_max=optional_int("prompt_lookup_max"),
+        prompt_lookup_min=optional_int("prompt_lookup_min"),
+    )
+
+
+def parse_v2_model_runner_setting(payload: Any) -> bool | None:
+    """Return ``VLLM_USE_V2_MODEL_RUNNER`` as the server parsed it, if set.
+
+    vLLM 0.30 picks its V2 model runner by default but silently falls back to V1
+    for features V2 lacks, such as n-gram speculation. Comparing a speculative
+    server with a plain one is only fair when both are pinned to the same runner.
+    Only this one environment value is read; the rest is never kept.
+    """
+    env = payload.get("vllm_env") if isinstance(payload, dict) else None
+    if not isinstance(env, dict):
+        raise ValueError("/server_info is missing vllm_env")
+    value = env.get("VLLM_USE_V2_MODEL_RUNNER")
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in {"0", "false"}:
+        return False
+    if text in {"1", "true"}:
+        return True
+    raise ValueError(f"VLLM_USE_V2_MODEL_RUNNER has an unexpected value: {value!r}")
