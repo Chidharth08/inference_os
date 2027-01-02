@@ -1,0 +1,95 @@
+{
+  "workload": "code_edit",
+  "concurrency": 1,
+  "num_requests": 2,
+  "max_tokens": 1024,
+  "requests_file": "code_edit_c1/requests.jsonl",
+  "success": true,
+  "benchmark": {
+    "total_requests": 2,
+    "successful_requests": 2,
+    "failed_requests": 0,
+    "total_input_tokens": 975,
+    "total_output_tokens": 823,
+    "total_duration_seconds": 15.88671154,
+    "request_throughput": 0.12589137751789253,
+    "output_token_throughput": 51.80430184861278,
+    "input_token_throughput": 61.372046539972615,
+    "total_token_throughput": 113.1763483885854,
+    "error_rate": 0.0,
+    "ttft_stats": {
+      "count": 2,
+      "mean": 0.0810479715,
+      "std_dev": 0.0005441193752298336,
+      "min": 0.080663221,
+      "max": 0.081432722,
+      "p50": 0.0810479715,
+      "p90": 0.0813557719,
+      "p95": 0.08139424695,
+      "p99": 0.08142502699000001
+    },
+    "e2e_latency_stats": {
+      "count": 2,
+      "mean": 7.943181845,
+      "std_dev": 0.4759318563389875,
+      "min": 7.606647202,
+      "max": 8.279716488,
+      "p50": 7.943181845,
+      "p90": 8.2124095594,
+      "p95": 8.2460630237,
+      "p99": 8.27298579514
+    },
+    "tpot_stats": {
+      "count": 2,
+      "mean": 0.019152477538899197,
+      "std_dev": 3.381488219256903e-06,
+      "min": 0.019150086465648856,
+      "max": 0.019154868612149534,
+      "p50": 0.019152477538899197,
+      "p90": 0.019154390397499464,
+      "p95": 0.0191546295048245,
+      "p99": 0.019154820790684528
+    },
+    "errors": null
+  },
+  "gauges": {
+    "samples": 17,
+    "failed_polls": 0,
+    "interval_seconds": 1.0,
+    "peak": {
+      "running": 1.0,
+      "waiting": 0.0,
+      "kv_cache_usage": 0.010622710622710585
+    },
+    "mean": {
+      "running": 0.8823529411764706,
+      "waiting": 0.0,
+      "kv_cache_usage": 0.007185951303598337
+    }
+  },
+  "preemptions": 0.0,
+  "prefix_cache_hit_tokens": 0.0,
+  "spec_decode": {
+    "drafts": null,
+    "draft_tokens": null,
+    "accepted_tokens": null,
+    "generation_tokens": 823.0,
+    "accepted_per_position": [],
+    "acceptance_rate": null,
+    "mean_accepted_per_draft": null,
+    "accepted_share_of_output": null
+  },
+  "correct": 2,
+  "truncated": 0,
+  "mean_completion_tokens": 411.5,
+  "server_usage_reported": true,
+  "prompt_tokens_match_server": true,
+  "gpu": {
+    "sample_count": 226,
+    "peak_memory_used_mb": 21014,
+    "avg_memory_used_mb": 21013.911504424777,
+    "peak_utilization_gpu_pct": 96,
+    "avg_utilization_gpu_pct": 91.48672566371681,
+    "total_memory_mb": 24576
+  }
+}

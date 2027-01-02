@@ -240,3 +240,33 @@ question:
 - **Agreement rates:** the fraction of questions with the same final answer, and
   the fraction with byte-identical output.
 
+## E012 Speculative-Decoding Metrics
+
+E012 snapshots vLLM's counters after warm-up and after each measured window. The
+difference gives, for that window only:
+
+- **Drafts** (`vllm:spec_decode_num_drafts_total`): model steps in which a guess
+  was proposed. N-gram drafting proposes nothing when the recent tokens have not
+  appeared before.
+- **Proposed tokens** (`vllm:spec_decode_num_draft_tokens_total`) and **accepted
+  tokens** (`vllm:spec_decode_num_accepted_tokens_total`).
+- **Acceptance rate:** accepted ÷ proposed.
+- **Mean accepted per draft:** accepted ÷ drafts, between 0 and k.
+- **Accepted by position**
+  (`vllm:spec_decode_num_accepted_tokens_per_pos_total{position="i"}`): drafts
+  whose guess survived to position i. Divided by drafts, this shows how quickly
+  guesses break.
+- **Accepted share of output:** accepted ÷ generated tokens
+  (`vllm:generation_tokens_total`).
+
+Derived in the E012 report:
+
+- **Model steps:** generated − accepted tokens, because each step emits one token
+  of the model's own plus any accepted guesses.
+- **Tokens per step:** generated ÷ model steps.
+- **Step cost ratio:** (candidate TPOT P50 × tokens per step) ÷ baseline TPOT P50.
+  Speedup ≈ tokens per step ÷ step cost ratio.
+
+Output equivalence compares full output text prompt by prompt between conditions
+(share byte-identical). Correctness is exact match for code edits and GSM8K final
+answers, compared with the paired interval and exact McNemar test used in E011.
