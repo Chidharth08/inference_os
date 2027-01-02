@@ -76,3 +76,28 @@ E011 treats the model's weight format as the experimental condition: BF16 versus
   conditions. Accuracy is compared question by question (paired), not only as two
   totals.
 
+## E012 Speculative-Decoding Isolation Policy
+
+E012 treats speculative decoding as the experimental condition: no speculation
+versus n-gram speculation (k = 4) on the same BF16 model.
+
+- The two conditions run in separate vLLM server lifetimes.
+- In vLLM 0.30, n-gram speculation silently switches the engine to the V1 model
+  runner and turns async scheduling off. Both conditions are therefore pinned to
+  the V1 runner (`VLLM_USE_V2_MODEL_RUNNER=0`) and `--no-async-scheduling`, and
+  the runner verifies both through `/server_info`. Otherwise the comparison would
+  change three things instead of one.
+- The speculative config read from `/server_info` must be absent for the
+  baseline and must match method, k and lookup window for the candidate.
+- Model, scheduler, memory utilization, block size and prefix caching (off) are
+  identical and verified. The KV-cache size is not pinned; speculation's small
+  memory cost is reported as a result.
+- Requests stop naturally under greedy decoding, so output lengths are what the
+  model writes. Output tokens come from the server's usage count, because one
+  streamed chunk can carry several accepted tokens.
+- Both conditions answer identical prompts at every load level, verified by a
+  token fingerprint. Speedups are reported as a ratio of P50s and as the median
+  of per-prompt ratios.
+- Output equivalence is a result, not a validity check. It is reported beside a
+  batching-noise baseline: the same condition's outputs for the same prompts at
+  two load levels.

@@ -238,4 +238,25 @@ check.
 
 ## Published Results
 
-Not yet collected.
+The canonical RTX 3090 collection is complete (vLLM 0.30.0, commit `f65fa3a`).
+Every request succeeded, and every validity and comparability check passed.
+
+| Measure | Code edit | GSM8K |
+| :--- | ---: | ---: |
+| Guessed tokens accepted | 90% | 32% |
+| Tokens emitted per model step | 4.3 | 1.45 |
+| TPOT, 1 user: off → n-gram | 19.2 → 4.7 ms (×4.11) | 19.2 → 13.8 ms (×1.39) |
+| TPOT, 16 users | 22.2 → 7.8 ms (×2.83) | 20.3 → 15.7 ms (×1.30) |
+| TPOT, 64 users | 31.7 → 25.1 ms (×1.26) | 25.3 → 32.4 ms (**×0.78**) |
+| Correct at 64 users: off → n-gram | 94.5% → 93.0% (p = 0.50) | 90.6% → 89.8% (p = 1.0) |
+| KV-cache tokens: off → n-gram | 87,376 → 82,096 | |
+
+Speculation paid when guesses were usually right and the GPU had idle
+arithmetic. Acceptance stayed the same at every load; what changed was the cost of
+checking guesses, which rose from about 1.05× a normal step at 1 user to 1.8×
+(GSM8K) and 3.4× (code edit) at 64 users. At 64 users, the copy-heavy code edit
+was still 26% faster per token, and GSM8K was 22% slower.
+
+See `outputs/e012_speculative_decoding/e012_report.md` for the complete analysis.
+Raw runs are in `runs/E012_*`, and server logs with exact arguments are in
+`runs/E012_session_20270101/`.
